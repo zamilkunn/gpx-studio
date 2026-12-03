@@ -1,0 +1,185 @@
+﻿<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="Tambahkan estimasi waktu ke rute GPX langsung di browser.">
+<title>GPX Studio</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#101613;color:#edf4eb;font:16px system-ui,sans-serif}header,main{max-width:1100px;margin:auto;padding:24px}header{font-weight:750;letter-spacing:.06em;border-bottom:1px solid #334139}header span{color:#baf875}h1{font-size:clamp(2.6rem,6vw,5rem);letter-spacing:-.075em;line-height:1;margin:28px 0 10px}p{color:#bbc9bd;line-height:1.5}section{display:grid;grid-template-columns:1fr 1fr;gap:18px;margin-top:32px}article,form{background:#19231e;border:1px solid #34453b;border-radius:20px;padding:24px}h2{margin:0 0 18px;font-size:1.3rem}label{display:block;margin-top:17px;font-weight:650}input,button{font:inherit;width:100%;padding:12px;margin-top:8px;border-radius:9px}input{background:#111a15;color:#fff;border:1px solid #526258;color-scheme:dark}input[type=file]::file-selector-button{font:inherit;margin-right:10px}button{background:#baf875;color:#182417;border:0;font-weight:750;cursor:pointer;margin-top:24px}button:disabled{opacity:.45;cursor:default}canvas{display:block;width:100%;height:320px;background:#111a15;border-radius:12px}#status{min-height:1.5em;margin-bottom:0}#stats{font-weight:700;color:#baf875}small{color:#bbc9bd}@media(max-width:720px){section{grid-template-columns:1fr}canvas{height:240px}}
+</style>
+</head>
+<body>
+<header><span>GPX</span> STUDIO</header>
+<main>
+<h1>Tambahkan waktu ke rute GPX</h1>
+<p>Atur waktu mulai dan durasi, lalu unduh salinan GPX. File diproses langsung di browser.</p>
+<section>
+<form>
+<h2>Pengaturan rute</h2>
+<label for="file">File GPX</label><input id="file" type="file" accept=".gpx,application/gpx+xml" required>
+<label for="start">Waktu mulai (zona waktu perangkat)</label><input id="start" type="datetime-local" required>
+<label for="duration">Durasi (JJ:MM:DD)</label><input id="duration" placeholder="00:30:00" required pattern="[0-9]{1,2}:[0-5][0-9]:[0-5][0-9]" aria-describedby="timing">
+<p id="timing"><small>Waktu dibagi berdasarkan jarak. Pace yang dihasilkan adalah estimasi.</small></p>
+<button disabled>Unduh GPX</button>
+<p id="status" role="status"></p>
+</form>
+<article>
+<h2>Pratinjau jalur</h2>
+<canvas id="plot" aria-label="Gambar garis jalur GPS" role="img"></canvas>
+<p id="stats" aria-live="polite">Pilih file GPX untuk melihat jalur.</p>
+</article>
+</section>
+</main>
+<script>
+const form = document.querySelector('form');
+const file = document.querySelector('#file');
+const start = document.querySelector('#start');
+const duration = document.querySelector('#duration');
+const status = document.querySelector('#status');
+const stats = document.querySelector('#stats');
+const button = document.querySelector('button');
+const canvas = document.querySelector('canvas');
+
+const radians = Math.PI / 180;
+let route;
+let readVersion = 0;
+
+function meters(a, b) {
+  const h = Math.sin((b.lat - a.lat) * radians / 2) ** 2 +
+    Math.cos(a.lat * radians) * Math.cos(b.lat * radians) *
+    Math.sin((b.lon - a.lon) * radians / 2) ** 2;
+  return 12742000 * Math.asin(Math.sqrt(Math.min(1, h)));
+}
+
+function readRoute(source) {
+  const xml = new DOMParser().parseFromString(source, 'application/xml');
+  if (xml.documentElement.localName !== 'gpx' || xml.querySelector('parsererror')) {
+    throw new Error('File GPX tidak valid.');
+  }
+  const namespace = xml.documentElement.namespaceURI;
+  let total = 0;
+  const segments = [...xml.getElementsByTagNameNS(namespace, 'trkseg')].map(segment => {
+    let previous;
+    return [...segment.children].filter(node => node.localName === 'trkpt').map(node => {
+      const lat = Number(node.getAttribute('lat'));
+      const lon = Number(node.getAttribute('lon'));
+      if (!node.getAttribute('lat')?.trim() || !node.getAttribute('lon')?.trim() ||
+          !Number.isFinite(lat) || !Number.isFinite(lon) || Math.abs(lat) > 90 || Math.abs(lon) > 180) {
+        throw new Error('Ada koordinat GPS yang tidak valid.');
+      }
+      const point = {lat, lon, node};
+      if (previous) total += meters(previous, point);
+      point.distance = total;
+      previous = point;
+      return point;
+    });
+  });
+  const points = segments.flat();
+  if (points.length < 2 || total <= 0) throw new Error('File perlu jalur GPX dengan minimal dua titik berbeda.');
+  return {xml, namespace, segments, points, total};
+}
+
+function draw() {
+  const width = canvas.clientWidth;
+  const height = canvas.clientHeight;
+  const ratio = devicePixelRatio || 1;
+  canvas.width = width * ratio;
+  canvas.height = height * ratio;
+  const context = canvas.getContext('2d');
+  context.scale(ratio, ratio);
+  context.strokeStyle = '#24372d';
+  for (let x = 20; x < width; x += 24) {
+    for (let y = 20; y < height; y += 24) context.strokeRect(x, y, 1, 1);
+  }
+  if (!route) return;
+  const origin = route.points[0];
+  const projection = point => ({
+    x: (((point.lon - origin.lon + 540) % 360) - 180) * Math.cos(origin.lat * radians),
+    y: origin.lat - point.lat
+  });
+  const bounds = route.points.map(projection).reduce((b, p) => ({
+    left: Math.min(b.left, p.x), right: Math.max(b.right, p.x),
+    top: Math.min(b.top, p.y), bottom: Math.max(b.bottom, p.y)
+  }), {left: Infinity, right: -Infinity, top: Infinity, bottom: -Infinity});
+  const scale = Math.min((width - 44) / (bounds.right - bounds.left), (height - 44) / (bounds.bottom - bounds.top));
+  const position = point => {
+    const p = projection(point);
+    return [width / 2 + (p.x - (bounds.left + bounds.right) / 2) * scale,
+      height / 2 + (p.y - (bounds.top + bounds.bottom) / 2) * scale];
+  };
+  context.lineWidth = 3;
+  context.lineJoin = 'round';
+  context.lineCap = 'round';
+  context.strokeStyle = '#baf875';
+  context.beginPath();
+  route.segments.forEach(segment => segment.forEach((point, index) => {
+    const [x, y] = position(point);
+    if (index === 0) context.moveTo(x, y);
+    else context.lineTo(x, y);
+  }));
+  context.stroke();
+}
+
+file.addEventListener('change', async () => {
+  const version = ++readVersion;
+  route = undefined;
+  button.disabled = true;
+  status.textContent = '';
+  stats.textContent = 'Pilih file GPX untuk melihat jalur.';
+  draw();
+  const selected = file.files[0];
+  if (!selected) return;
+  try {
+    const loaded = readRoute(await selected.text());
+    if (version !== readVersion) return;
+    route = loaded;
+    const km = (route.total / 1000).toLocaleString('id-ID', {maximumFractionDigits: 2});
+    stats.textContent = km + ' km · ' + route.points.length.toLocaleString('id-ID') + ' titik GPS';
+    button.disabled = false;
+    draw();
+  } catch (error) {
+    if (version === readVersion) status.textContent = error.message;
+  }
+});
+
+form.addEventListener('submit', event => {
+  event.preventDefault();
+  if (!route) return;
+  const base = new Date(start.value).getTime();
+  const [hours, minutes, seconds] = duration.value.split(':').map(Number);
+  const length = (hours * 3600 + minutes * 60 + seconds) * 1000;
+  if (!Number.isFinite(base) || length < route.points.length - 1) {
+    status.textContent = 'Masukkan waktu mulai dan durasi yang cukup untuk semua titik.';
+    return;
+  }
+  let previous = -1;
+  route.points.forEach(({node, distance}, index) => {
+    const available = length - (route.points.length - 1 - index);
+    const offset = Math.min(available, Math.max(previous + 1, Math.round(length * distance / route.total)));
+    previous = offset;
+    const time = route.xml.createElementNS(route.namespace, 'time');
+    time.textContent = new Date(base + offset).toISOString();
+    const old = [...node.children].find(child => child.localName === 'time');
+    if (old) old.replaceWith(time);
+    else {
+
+      const next = [...node.children].find(child => child.localName !== 'ele');
+      node.insertBefore(time, next || null);
+    }
+  });
+  const output = new XMLSerializer().serializeToString(route.xml);
+  const url = URL.createObjectURL(new Blob([output], {type: 'application/gpx+xml'}));
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = file.files[0].name.replace(/\.gpx$/i, '') + '_dengan_waktu.gpx';
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+  status.textContent = 'GPX dengan estimasi waktu siap diunduh.';
+});
+
+new ResizeObserver(draw).observe(canvas);
+</script>
+</body>
+</html>
+
