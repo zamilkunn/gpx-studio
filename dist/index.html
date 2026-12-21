@@ -4,46 +4,651 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="description" content="Tambahkan estimasi waktu ke rute GPX langsung di browser.">
-<title>GPX Studio</title>
+<title>Strava Josjis</title>
 <style>
 *{box-sizing:border-box}body{margin:0;background:#101613;color:#edf4eb;font:16px system-ui,sans-serif}header,main{max-width:1100px;margin:auto;padding:24px}header{font-weight:750;letter-spacing:.06em;border-bottom:1px solid #334139}header span{color:#baf875}h1{font-size:clamp(2.6rem,6vw,5rem);letter-spacing:-.075em;line-height:1;margin:28px 0 10px}p{color:#bbc9bd;line-height:1.5}section{display:grid;grid-template-columns:1fr 1fr;gap:18px;margin-top:32px}article,form{background:#19231e;border:1px solid #34453b;border-radius:20px;padding:24px}h2{margin:0 0 18px;font-size:1.3rem}label{display:block;margin-top:17px;font-weight:650}input,button{font:inherit;width:100%;padding:12px;margin-top:8px;border-radius:9px}input{background:#111a15;color:#fff;border:1px solid #526258;color-scheme:dark}input[type=file]::file-selector-button{font:inherit;margin-right:10px}button{background:#baf875;color:#182417;border:0;font-weight:750;cursor:pointer;margin-top:24px}button:disabled{opacity:.45;cursor:default}canvas{display:block;width:100%;height:320px;background:#111a15;border-radius:12px}#status{min-height:1.5em;margin-bottom:0}#stats{font-weight:700;color:#baf875}small{color:#bbc9bd}@media(max-width:720px){section{grid-template-columns:1fr}canvas{height:240px}}
+
+header,main{max-width:1440px}
+h1{font-size:clamp(2.5rem,5vw,4rem)}
+section{grid-template-columns:minmax(0,1fr) minmax(280px,340px);align-items:start}
+article,form{min-width:0}
+.map-heading{display:flex;align-items:center;justify-content:space-between;gap:8px 16px;flex-wrap:wrap;margin-bottom:16px}
+.map-heading h2,#stats{margin:0}
+#stats{font-size:.9rem}
+.map{position:relative;overflow:hidden;border:1px solid #34453b;border-radius:12px}
+canvas{height:clamp(330px,56vh,620px);border-radius:0}
+canvas.ready{touch-action:none;cursor:grab}
+canvas.ready:active{cursor:grabbing}
+#tools{position:absolute;top:12px;right:12px;display:grid;gap:6px}
+article button{width:auto;margin:0;padding:8px 12px;background:#19231e;color:#edf4eb;border:1px solid #526258;font-size:.875rem}
+article button:hover{border-color:#baf875}
+#play{background:#baf875;color:#182417;min-width:80px}
+#playback{display:grid;grid-template-columns:auto minmax(0,1fr) 7ch;align-items:center;gap:12px;margin-top:16px}
+#seek{padding:0;margin:0;accent-color:#baf875}
+#position{font-size:.875rem;text-align:right;font-variant-numeric:tabular-nums}
+#legend{display:flex;gap:16px;flex-wrap:wrap;font-size:.875rem;margin:12px 0 0}
+#legend span::before{content:'';display:inline-block;width:9px;height:9px;border-radius:50%;background:#baf875;margin-right:6px}
+#legend span:nth-child(2)::before{background:#ff9a70}
+#legend span:nth-child(3)::before{background:#fff}
+[hidden]{display:none!important}
+@media(max-width:760px){header,main,article,form{padding:16px}section{grid-template-columns:minmax(0,1fr)}canvas{height:350px}}
+
+#map-actions{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:12px}
+#map-actions a,#attribution a{color:inherit}
+#attribution{position:absolute;bottom:0;right:0;padding:3px 7px;background:#101613;color:#edf4eb;font-size:.75rem}
+#map-status{font-size:.875rem;margin:6px 0 0}
+
+#place-search,.route-edit{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:0 0 12px}
+#place-search{padding:0;border:0;background:transparent}
+#place-search input{width:min(100%,290px);margin:0;padding:8px 12px}
+#place-results{margin:0 0 12px;padding:0;list-style:none;display:flex;gap:8px;flex-wrap:wrap}
+#place-message{margin:0 0 12px;font-size:.875rem}
+.route-edit{margin:12px 0 0}
+#route-count{font-variant-numeric:tabular-nums;margin-right:auto}
+canvas.ready{cursor:crosshair}
+
+section{grid-template-columns:minmax(0,1fr)}
+.activity-fields{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px}
+.activity-fields .wide{grid-column:span 2}
+.activity-fields .full{grid-column:1/-1}
+.activity-fields label{margin:0}
+.activity-fields label span,#estimate{color:var(--muted);font-size:.875rem;font-weight:400}
+.activity-fields select,.activity-fields textarea{display:block;width:100%;margin-top:8px;padding:12px;border:1px solid #526258;border-radius:9px;background:#111a15;color:#fff;font:inherit}
+.activity-fields textarea{resize:vertical}
+.timing-fields{padding:16px;border:1px solid #34453b;border-radius:12px}
+#pace{accent-color:var(--accent);padding:0}
+#pace-value{color:var(--accent);margin-left:8px}
+#estimate{margin:8px 0 12px}
+.activity-fields .manual{display:flex;align-items:center;gap:8px;font-size:.9rem}
+.manual input{width:auto;margin:0;accent-color:var(--accent)}
+#duration-field{margin-top:12px;max-width:260px}
+.activity-submit{display:flex;justify-content:space-between;align-items:baseline;gap:12px;flex-wrap:wrap}
+.activity-submit button{width:auto;margin-top:16px}
+@media(max-width:620px){.activity-fields{grid-template-columns:repeat(2,minmax(0,1fr))}}
+</style>
+<style>
+.step-nav{display:flex;gap:8px;flex-wrap:wrap;margin-top:20px}
+.step-nav a{padding:9px 14px;border:1px solid #526258;border-radius:9px;color:#edf4eb;text-decoration:none}
+.step-nav a[aria-current="step"]{background:#baf875;color:#182417;border-color:transparent;font-weight:750}
+</style>
+<style>
+:root{--accent:#d5fa86;--muted:#acbcb2;--panel:#16211e;--line:#33443d;--field:#101a17}
+body{background:#0c1512;color:#eff5ef}
+header,main{max-width:1200px}
+header{padding-block:18px;border-color:var(--line);font-size:.9rem}
+header span{color:var(--accent)}
+h1{font-size:clamp(2rem,4.5vw,3.5rem);letter-spacing:-.055em;margin:16px 0 8px}
+main>p{margin:0;color:var(--muted)}
+.step-nav{width:fit-content;max-width:100%;gap:4px;padding:4px;border:1px solid var(--line);background:var(--field);border-radius:12px;margin-top:22px}
+.step-nav a{border:0;color:var(--muted);padding:8px 14px;border-radius:8px;font-size:.9rem;font-weight:650}
+.step-nav a[aria-current="step"]{background:#293c32;color:var(--accent)}
+section{margin-top:16px;gap:16px}
+article,form{background:var(--panel);border-color:var(--line);border-radius:16px}
+.map-heading h2,h2{font-size:1.125rem}
+.map-heading #stats{color:var(--muted);font-weight:500}
+#place-search{background:transparent}
+input,.activity-fields select,.activity-fields textarea{background:var(--field);border-color:#496056}
+input::placeholder,textarea::placeholder{color:#a1b3a8;opacity:1}
+article button{background:#202e28;border-color:#496056}
+#play,.activity-submit button{background:var(--accent);color:#142014}
+button:disabled{opacity:.4}
+.route-edit{border-top:1px solid var(--line);padding-top:12px}
+#route-count{color:var(--accent);font-weight:650}
+.timing-fields{background:var(--field);border-color:var(--line)}
+#import-page{width:min(100%,640px);margin:0 auto;padding:clamp(18px,4vw,32px)}
+#import-page h2{margin:0 0 6px;font-size:1.4rem}
+.import-help{margin:0 0 20px;color:var(--muted)}
+.file-picker{border:1px dashed #61786c;border-radius:12px;padding:16px;background:var(--field)}
+.file-picker label{margin:0}
+.file-picker input{border:0;background:transparent;padding:0;margin-top:12px}
+.file-picker input::file-selector-button{border:0;border-radius:8px;background:var(--accent);color:#142014;padding:9px 14px;font-weight:750;cursor:pointer}
+#import-status:empty{display:none}
+#import-status{margin:14px 0 0;color:#d7e6da}
+.import-back{display:inline-block;margin-top:18px;color:var(--accent);font-weight:650}
+:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
+</style>
+<style>
+:root{color-scheme:light;--accent:#1c4ed8;--muted:#4e5f7a;--panel:#fff;--line:#d4dff4;--field:#f4f7ff}
+body{background:#eaf1ff;color:#17274a}
+header{font-weight:900;font-size:1rem;letter-spacing:-.02em;color:#17274a}
+header span{color:var(--accent)}
+h1{font-weight:900;line-height:1.02;letter-spacing:-.06em;margin-top:24px}
+.step-nav a[aria-current="step"]{background:var(--accent);color:#fff}
+.map-heading h2,#export-form h2,#import-page h2{font-weight:850;letter-spacing:-.025em}
+.map{border-color:#c3d2ec}
+canvas{background:#edf4ff}
+article button{background:#fff;border-color:#b8c9ec;color:#18336e}
+article button:hover{border-color:var(--accent)}
+input,.activity-fields select,.activity-fields textarea{color-scheme:light;border-color:#b8c9ec;color:#17274a}
+input::placeholder,textarea::placeholder{color:#5d6e89}
+#play,.activity-submit button,.file-picker input::file-selector-button{color:#fff}
+.route-edit{border-top:0;padding-top:0}
+#route-count{padding:5px 10px;border:1px solid #c1d3ff;border-radius:9px;background:#edf3ff}
+#seek{accent-color:var(--accent)}
+#legend span:first-child::before{background:var(--accent)}
+#legend span:last-child::before{border:1px solid #1c4ed8}
+.file-picker{border-color:#8ca9e7}
+#import-status,#status,#legend,#map-status,#place-message,small{color:var(--muted)}
+
+/* Pixel accents for navigation and map controls. */
+body{background-color:#eaf1ff;background-image:radial-gradient(#cbdaf5 1px,transparent 1px);background-size:12px 12px}
+header{font-family:"Courier New",monospace;font-size:1.1rem;letter-spacing:.01em}
+header span{background:var(--accent);color:#fff;padding:2px 6px;box-shadow:3px 3px 0 #a7bdf0}
+h1{font-family:"Courier New",monospace;font-weight:900;letter-spacing:-.075em;text-shadow:3px 3px 0 #c2d5ff}
+article,#export-form{border:2px solid #9bb3e7;border-radius:6px;box-shadow:4px 4px 0 #d2dfff}
+.map,.file-picker{border-radius:4px}
+.step-nav,.step-nav a,#route-count{border-radius:4px}
+#route-count{font-family:"Courier New",monospace;font-weight:700}
+#tools button,#play,.activity-submit button,.file-picker input::file-selector-button{border-radius:4px;box-shadow:2px 2px 0 #9bb3e7}
+#play,.activity-submit button:not(:disabled){box-shadow:3px 3px 0 #18336e}
+#tools button:active,#play:active,.activity-submit button:not(:disabled):active{transform:translate(1px,1px);box-shadow:1px 1px 0 #9bb3e7}
+
+.comic-layout{grid-template-columns:minmax(0,1fr) minmax(210px,270px);gap:18px}
+.comic-layout>article,.comic-layout>#export-form{border:2px solid #203e85;box-shadow:5px 5px 0 #abc5f8;border-radius:5px}
+#export-form,#import-page{grid-column:1/-1}
+.panel-title{display:inline-block;margin:0 0 16px;padding:6px 10px;background:#1c4ed8;color:#fff;box-shadow:3px 3px 0 #acc4ff;font-family:"Courier New",monospace;font-weight:900}
+.upload-notice{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;margin-top:16px;padding:14px;border:2px solid #203e85;border-radius:5px;background:#edf3ff}
+.upload-notice p{margin:0;color:#254682}
+.upload-notice a{display:inline-block;padding:9px 12px;border-radius:4px;background:var(--accent);color:#fff;font-weight:750;text-decoration:none}
+.upload-notice a:hover{text-decoration:underline}
+.map-heading .panel-title{margin-bottom:0}
+#route-summary{background:#f4f7ff}
+#route-summary #stats{min-height:2.8em;margin:0;color:#254682;font-weight:750;overflow-wrap:anywhere}
+#route-summary .route-edit{display:grid;justify-items:stretch;margin-top:14px}
+#route-summary .route-edit button{text-align:left}
+#route-summary #route-count{width:fit-content;margin:0 0 4px}
+.pin-distances{margin-top:16px;padding-top:12px;border-top:1px solid var(--line)}
+.pin-distances h3{margin:0 0 8px;font-size:.9rem}
+.pin-distances ol{max-height:280px;overflow:auto;margin:0;padding:0;list-style:none}
+.pin-distances li{display:grid;grid-template-columns:auto 1fr;align-items:baseline;gap:2px 8px;padding:8px 2px;border-bottom:1px solid var(--line);font-size:.875rem}
+.pin-distances strong,.pin-distances small{text-align:right;font-variant-numeric:tabular-nums}
+.pin-distances small{grid-column:2}
+.hero{padding:18px 0 0}
+.hero h1{margin:0 0 10px}
+.hero p{margin:0;color:var(--muted)}
+#pixel-track{position:fixed;inset:0;width:100%;height:100%;image-rendering:pixelated;pointer-events:none;border-radius:0}
+header,main{position:relative}
+main{padding-bottom:80px}
+.hero p{display:inline;background:#eaf4ff;box-shadow:4px 0 #eaf4ff,-4px 0 #eaf4ff}
+@media(max-width:850px){
+  .comic-layout{grid-template-columns:minmax(0,1fr)}
+  #route-summary #stats{min-height:0}
+  #route-summary .route-edit{display:flex}
+}
 </style>
 </head>
 <body>
-<header><span>GPX</span> STUDIO</header>
+<canvas id="pixel-track" width="320" height="180" aria-hidden="true"></canvas>
+<header>Strava <span>Josjis</span></header>
 <main>
-<h1>Tambahkan waktu ke rute GPX</h1>
-<p>Atur waktu mulai dan durasi, lalu unduh salinan GPX. File diproses langsung di browser.</p>
-<section>
-<form>
-<h2>Pengaturan rute</h2>
-<label for="file">File GPX</label><input id="file" type="file" accept=".gpx,application/gpx+xml" required>
-<label for="start">Waktu mulai (zona waktu perangkat)</label><input id="start" type="datetime-local" required>
-<label for="duration">Durasi (JJ:MM:DD)</label><input id="duration" placeholder="00:30:00" required pattern="[0-9]{1,2}:[0-5][0-9]:[0-5][0-9]" aria-describedby="timing">
-<p id="timing"><small>Waktu dibagi berdasarkan jarak. Pace yang dihasilkan adalah estimasi.</small></p>
-<button disabled>Unduh GPX</button>
-<p id="status" role="status"></p>
-</form>
-<article>
-<h2>Pratinjau jalur</h2>
-<canvas id="plot" aria-label="Gambar garis jalur GPS" role="img"></canvas>
-<p id="stats" aria-live="polite">Pilih file GPX untuk melihat jalur.</p>
+<div class="hero">
+  <div>
+    <h1>Lari PAKE STRAVA JOSJIS DONG</h1>
+    <p>Susun rute di peta atau impor GPX, lalu lengkapi detail aktivitas.</p>
+  </div>
+</div>
+<nav class="step-nav" aria-label="Halaman Strava Josjis">
+  <a href="#rute" aria-current="step">Peta rute</a>
+  <a href="#impor">Impor GPX</a>
+</nav>
+<section class="comic-layout">
+<article id="route-page">
+  <div class="map-heading"><h2 class="panel-title">Lintasan Josjis</h2></div>
+  <form id="place-search" role="search">
+    <input id="place" type="search" required minlength="2" aria-label="Nama kota atau koordinat" placeholder="Cari kota atau koordinat">
+    <button type="submit">Cari</button>
+  </form>
+  <ul id="place-results" hidden></ul>
+  <p id="place-message" role="status" hidden></p>
+  <div class="map">
+    <canvas id="plot" aria-label="Jalur GPS dengan penanda mulai dan selesai" role="img"></canvas>
+    <div id="tools" hidden>
+      <button type="button" id="plus">Perbesar peta</button>
+      <button type="button" id="minus">Perkecil peta</button>
+      <button type="button" id="fit">Lihat seluruh rute</button>
+    </div>
+    <div id="attribution" hidden><a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">&copy; OpenStreetMap contributors</a></div>
+  </div>
+  <div id="playback" hidden>
+    <button type="button" id="play">Putar</button>
+    <input type="range" id="seek" min="0" max="1000" value="0" aria-label="Posisi sepanjang rute">
+    <output id="position" for="seek">0 km</output>
+  </div>
+  <div id="map-actions" hidden>
+    <button type="button" id="streets" aria-pressed="false">Muat peta jalan</button>
+    <button type="button" id="pin" aria-pressed="false">Tandai posisi</button>
+    <a id="open-location" target="_blank" rel="noopener">Buka di Google Maps</a>
+  </div>
+  <p id="map-status" role="status" hidden></p>
+  <p id="legend" hidden><span>Mulai</span><span>Selesai</span><span>Posisi</span></p>
 </article>
+<article id="route-summary">
+  <h2 class="panel-title">Ringkasan rute</h2>
+  <p id="stats" aria-live="polite">Klik peta untuk menyusun rute atau unggah GPX.</p>
+  <div class="route-edit">
+    <span id="route-count" role="status"></span>
+    <button type="button" id="undo-pin" disabled>Batalkan pin terakhir</button>
+    <button type="button" id="clear-pins" disabled>Hapus semua pin</button>
+  </div>
+  <div class="pin-distances" id="pin-distances" hidden>
+    <h3 id="pin-distance-heading">Jarak tiap pin</h3>
+    <ol id="pin-distance-list" tabindex="0" aria-labelledby="pin-distance-heading"></ol>
+  </div>
+</article>
+<form id="export-form">
+  <h2 class="panel-title">Siap lari?</h2>
+  <div class="activity-fields">
+    <label class="wide">Nama aktivitas<input id="activity-name" required maxlength="120" placeholder=""></label>
+    <label>Tanggal<input id="activity-date" type="date" required></label>
+    <label>Jam mulai<input id="activity-time" type="time" required></label>
+    <label class="wide">Jenis aktivitas<select id="activity-type" required><option value="Running">Lari</option><option value="Walking">Jalan kaki</option><option value="Cycling">Bersepeda</option><option value="Hiking">Hiking</option></select></label>
+    <label class="wide">Nama peserta<input id="participant" required maxlength="120"></label>
+    <div class="full timing-fields">
+      <label for="pace">Pace <output id="pace-value" for="pace">9:00 menit/km</output></label>
+      <input id="pace" type="range" min="120" max="1800" step="5" value="540">
+      <p id="estimate">Pilih rute untuk menghitung durasi dari pace.</p>
+      <label class="manual"><input id="manual-duration" type="checkbox"> Isi durasi manual</label>
+      <label id="duration-field" hidden>Durasi (JJ:MM:DD)<input id="duration" placeholder="00:30:00" pattern="[0-9]{1,2}:[0-5][0-9]:[0-5][0-9]" disabled></label>
+    </div>
+    <label class="wide">Merek jam <span>(opsional)</span><input id="watch" maxlength="100"></label>
+    <label class="wide">Merek sepatu <span>(opsional)</span><input id="shoes" maxlength="100"></label>
+    <label class="full">Deskripsi <span>(opsional)</span><textarea id="description" rows="4" maxlength="2000"></textarea></label>
+  </div>
+  <div class="activity-submit">
+    <p id="status" role="status"></p>
+    <button type="submit" disabled>Buat Aktivitas &amp; Unduh GPX</button>
+  </div>
+  <div class="upload-notice" id="upload-notice" hidden>
+    <p>Pilih file GPX yang baru dibuat di halaman unggahan Strava.</p>
+    <a href="https://www.strava.com/upload/select" target="_blank" rel="noopener">Buka unggahan Strava</a>
+  </div>
+</form>
+<article id="import-page" hidden>
+  <h2>Impor rute GPX</h2>
+  <p class="import-help" id="import-help">Pilih file .gpx untuk membuka jalurnya di peta.</p>
+  <div class="file-picker">
+    <label for="file">File GPX</label>
+    <input id="file" type="file" accept=".gpx,application/gpx+xml" aria-describedby="import-help">
+  </div>
+  <p id="import-status" role="status"></p>
+  <a class="import-back" href="#rute">Kembali ke peta</a>
+</article>
+
 </section>
 </main>
 <script>
-const form = document.querySelector('form');
+const form = document.querySelector('#export-form');
 const file = document.querySelector('#file');
-const start = document.querySelector('#start');
+const activityDate = document.querySelector('#activity-date');
+const activityTime = document.querySelector('#activity-time');
+const pace = document.querySelector('#pace');
+const manual = document.querySelector('#manual-duration');
+
+function updateEstimate() {
+  const seconds = pace.valueAsNumber;
+  const mins = Math.floor(seconds / 60);
+  const remainder = String(seconds % 60).padStart(2, '0');
+  document.querySelector('#pace-value').value = mins + ':' + remainder + ' menit/km';
+  const estimate = document.querySelector('#estimate');
+  if (!route) {
+    estimate.textContent = 'Pilih rute untuk menghitung durasi dari pace.';
+    return;
+  }
+  const total = Math.round(route.total / 1000 * seconds);
+  const time = [Math.floor(total / 3600), Math.floor(total / 60) % 60, total % 60];
+  estimate.textContent = 'Perkiraan durasi ' + time.map(value => String(value).padStart(2, '0')).join(':');
+}
+
+pace.addEventListener('input', updateEstimate);
+manual.addEventListener('change', () => {
+  document.querySelector('#duration-field').hidden = !manual.checked;
+  duration.disabled = !manual.checked;
+  duration.required = manual.checked;
+});
+
 const duration = document.querySelector('#duration');
 const status = document.querySelector('#status');
+const uploadNotice = document.querySelector('#upload-notice');
 const stats = document.querySelector('#stats');
-const button = document.querySelector('button');
-const canvas = document.querySelector('canvas');
+const button = form.querySelector('button');
+const canvas = document.querySelector('#plot');
+const routePage = document.querySelector('#route-page');
+const routeSummary = document.querySelector('#route-summary');
+const importPage = document.querySelector('#import-page');
+const importStatus = document.querySelector('#import-status');
+
+function showPage() {
+  const isImport = location.hash === '#impor' || location.hash === '#aktivitas';
+  routePage.hidden = isImport;
+  routeSummary.hidden = isImport;
+  form.hidden = isImport;
+  importPage.hidden = !isImport;
+  for (const link of document.querySelectorAll('.step-nav a')) {
+    if (link.hash === (isImport ? '#impor' : '#rute')) link.setAttribute('aria-current', 'step');
+    else link.removeAttribute('aria-current');
+  }
+  if (!isImport) draw();
+}
 
 const radians = Math.PI / 180;
 let route;
 let readVersion = 0;
+const seek = document.querySelector('#seek');
+const play = document.querySelector('#play');
+const position = document.querySelector('#position');
+let zoom = 1;
+let panX = 0;
+let panY = 0;
+let drag;
+let animation;
+let showStreets = location.protocol !== 'file:';
+let currentPoint;
+let pinnedPoint;
+const tiles = new Map();
+const pins = [];
+const maxPins = 200;
+const count = document.querySelector('#route-count');
+const pinDistances = document.querySelector('#pin-distances');
+const pinDistanceList = document.querySelector('#pin-distance-list');
+const undoPin = document.querySelector('#undo-pin');
+const clearPins = document.querySelector('#clear-pins');
+let center = {lat: -6.2088, lon: 106.8456};
+let baseScale = 256 * 2 ** 12;
+let view;
+
+function projectLatitude(lat) {
+  return (1 - Math.asinh(Math.tan(Math.max(-85.05112878, Math.min(85.05112878, lat)) * radians)) / Math.PI) / 2;
+}
+
+function latitudeAt(y) {
+  return Math.atan(Math.sinh(Math.PI * (1 - 2 * y))) / radians;
+}
+
+function longitudeAt(x) {
+  return ((x * 360 % 360 + 360) % 360) - 180;
+}
+
+function syncPins() {
+  stop();
+  seek.value = 0;
+  pinnedPoint = undefined;
+  pin.setAttribute('aria-pressed', false);
+  pin.textContent = 'Tandai posisi';
+  route = undefined;
+  const length = pins.slice(1).reduce((sum, point, index) => sum + meters(pins[index], point), 0);
+  if (length > 0) {
+    const track = pins.map(({lat, lon}) => '<trkpt lat="' + lat + '" lon="' + lon + '"/>').join('');
+    route = readRoute('<gpx xmlns="http://www.topografix.com/GPX/1/1" version="1.1" creator="Strava Josjis"><trk><name>Rute dari peta</name><trkseg>' + track + '</trkseg></trk></gpx>');
+    route.view = prepareView(route);
+  }
+  updatePinCount();
+  updatePinDistances();
+  undoPin.disabled = clearPins.disabled = pins.length === 0;
+  button.disabled = !route;
+  updateEstimate();
+  stats.textContent = route ? kmLabel(route.total) : 'Klik peta untuk menyusun rute atau unggah GPX.';
+  showControls(Boolean(route));
+  draw();
+}
+
+undoPin.addEventListener('click', () => {
+  pins.pop();
+  syncPins();
+});
+
+function updatePinCount() {
+  count.textContent = pins.length + ' / ' + maxPins + ' pin' +
+    (pins.length === maxPins ? ' · Maksimum tercapai' : '');
+}
+
+function updatePinDistances() {
+  pinDistances.hidden = pins.length === 0;
+  const rows = pins.map((_, index) => {
+    const distance = route?.points[index]?.distance ?? 0;
+    const previous = route?.points[index - 1]?.distance ?? 0;
+    const row = document.createElement('li');
+    const label = document.createElement('span');
+    label.textContent = 'Pin ' + (index + 1);
+    const total = document.createElement('strong');
+    total.textContent = kmLabel(distance);
+    const leg = document.createElement('small');
+    leg.textContent = index ? '+' + kmLabel(distance - previous) : 'Titik mulai';
+    row.append(label, total, leg);
+    return row;
+  });
+  pinDistanceList.replaceChildren(...rows);
+}
+clearPins.addEventListener('click', () => {
+  pins.length = 0;
+  syncPins();
+});
+
+const placeSearch = document.querySelector('#place-search');
+const placeMessage = document.querySelector('#place-message');
+const placeResults = document.querySelector('#place-results');
+function choosePlace(lat, lon) {
+  center = {lat, lon};
+  baseScale = 256 * 2 ** 14;
+  placeResults.hidden = true;
+  document.querySelector('#file').value = '';
+  importStatus.textContent = '';
+  ++readVersion;
+  fit();
+  syncPins();
+}
+placeSearch.addEventListener('submit', async event => {
+  event.preventDefault();
+  const input = document.querySelector('#place').value.trim();
+  const coordinates = input.match(/^(-?d+(?:.d+)?),s*(-?d+(?:.d+)?)$/);
+  placeResults.replaceChildren();
+  placeResults.hidden = true;
+  placeMessage.hidden = false;
+  if (coordinates) {
+    const [, lat, lon] = coordinates.map(Number);
+    if (Math.abs(lat) > 85 || Math.abs(lon) > 180) {
+      placeMessage.textContent = 'Koordinat berada di luar jangkauan peta.';
+      return;
+    }
+    choosePlace(lat, lon);
+    placeMessage.hidden = true;
+    return;
+  }
+  const submit = placeSearch.querySelector('button');
+  submit.disabled = true;
+  placeMessage.textContent = 'Mencari lokasi?';
+  try {
+    const url = new URL('https://geocoding-api.open-meteo.com/v1/search');
+    url.search = new URLSearchParams({name: input, count: '5', language: 'id'});
+    const response = await fetch(url, {signal: AbortSignal.timeout(10000)});
+    if (!response.ok) throw new Error('Pencarian gagal.');
+    const {results = []} = await response.json();
+    for (const place of results) {
+      const item = document.createElement('li');
+      const option = document.createElement('button');
+      option.type = 'button';
+      option.textContent = [...new Set([place.name, place.admin1, place.country].filter(Boolean))].join(', ');
+      option.addEventListener('click', () => {
+        choosePlace(place.latitude, place.longitude);
+        placeMessage.hidden = true;
+      });
+      item.append(option);
+      placeResults.append(item);
+    }
+    placeResults.hidden = results.length === 0;
+    placeMessage.textContent = results.length ? 'Hasil pencarian dari Open-Meteo / GeoNames.' : 'Lokasi tidak ditemukan. Coba nama kota atau koordinat.';
+  } catch {
+    placeMessage.textContent = 'Pencarian belum tersedia. Kamu masih bisa memasukkan koordinat.';
+  } finally {
+    submit.disabled = false;
+  }
+});
+const streets = document.querySelector('#streets');
+const attribution = document.querySelector('#attribution');
+const mapStatus = document.querySelector('#map-status');
+const pin = document.querySelector('#pin');
+const openLocation = document.querySelector('#open-location');
+
+streets.addEventListener('click', () => {
+  if (!showStreets && location.protocol === 'file:') {
+    mapStatus.hidden = false;
+    mapStatus.textContent = 'Buka Strava Josjis lewat server lokal untuk memuat peta jalan.';
+    return;
+  }
+  showStreets = !showStreets;
+  streets.setAttribute('aria-pressed', showStreets);
+  streets.textContent = showStreets ? 'Sembunyikan peta jalan' : 'Muat peta jalan';
+  attribution.hidden = !showStreets;
+  mapStatus.hidden = true;
+  if (showStreets) {
+    for (const [url, image] of tiles) {
+      if (image.complete && !image.naturalWidth) tiles.delete(url);
+    }
+  }
+  draw();
+});
+
+pin.addEventListener('click', () => {
+  pinnedPoint = pinnedPoint ? undefined : currentPoint;
+  pin.setAttribute('aria-pressed', Boolean(pinnedPoint));
+  pin.textContent = pinnedPoint ? 'Hapus tanda' : 'Tandai posisi';
+  draw();
+});
+
+function drawStreetTiles(context, width, height, scale, left, top, originX) {
+  const level = Math.max(0, Math.min(19, Math.round(Math.log2(scale / 256))));
+  const count = 2 ** level;
+  const size = scale / count;
+  const worldLeft = left - originX * scale;
+  const firstX = Math.floor(-worldLeft / size);
+  const lastX = Math.ceil((width - worldLeft) / size);
+  const firstY = Math.max(0, Math.floor(-top / size));
+  const lastY = Math.min(count, Math.ceil((height - top) / size));
+  let loaded = 0;
+  let failed = 0;
+  for (let y = firstY; y < lastY; y++) {
+    for (let x = firstX; x < lastX; x++) {
+      const wrapped = ((x % count) + count) % count;
+      const url = 'https://tile.openstreetmap.org/' + level + '/' + wrapped + '/' + y + '.png';
+      let image = tiles.get(url);
+      if (!image) {
+        if (tiles.size >= 128) tiles.delete(tiles.keys().next().value);
+        image = new Image();
+        tiles.set(url, image);
+        image.onload = image.onerror = draw;
+        image.src = url;
+      }
+      if (image.naturalWidth) {
+        loaded++;
+        const tileLeft = Math.round(worldLeft + x * size);
+        const tileTop = Math.round(top + y * size);
+        context.drawImage(image, tileLeft, tileTop,
+          Math.round(worldLeft + (x + 1) * size) - tileLeft,
+          Math.round(top + (y + 1) * size) - tileTop);
+      } else if (image.complete) {
+        failed++;
+      }
+    }
+  }
+  mapStatus.hidden = loaded > 0 || failed === 0;
+  mapStatus.textContent = mapStatus.hidden ? '' : 'Peta jalan gagal dimuat. Jalur GPX masih bisa ditelusuri.';
+}
+
+function fit() {
+  zoom = 1;
+  panX = 0;
+  panY = 0;
+  draw();
+}
+
+function stop() {
+  cancelAnimationFrame(animation);
+  animation = undefined;
+  play.textContent = 'Putar';
+}
+
+function showControls(visible) {
+  canvas.classList.add('ready');
+  document.querySelector('#tools').hidden = false;
+  document.querySelector('#map-actions').hidden = false;
+  pin.hidden = openLocation.hidden = !visible;
+  document.querySelectorAll('#playback, #legend').forEach(element => {
+    element.hidden = !visible;
+  });
+}
+
+function changeZoom(factor) {
+  const next = Math.max(0.125, Math.min(12, zoom * factor));
+  panX *= next / zoom;
+  panY *= next / zoom;
+  zoom = next;
+  draw();
+}
+
+document.querySelector('#fit').addEventListener('click', () => {
+  if (pins.length && route) {
+    const {bounds, originX} = route.view;
+    center = {
+      lat: latitudeAt((bounds.top + bounds.bottom) / 2),
+      lon: longitudeAt(originX + (bounds.left + bounds.right) / 2)
+    };
+    baseScale = Math.min(
+      Math.max(1, canvas.clientWidth - 100) / Math.max(1e-9, bounds.right - bounds.left),
+      Math.max(1, canvas.clientHeight - 96) / Math.max(1e-9, bounds.bottom - bounds.top),
+      256 * 2 ** 18
+    );
+  }
+  fit();
+});
+document.querySelector('#plus').addEventListener('click', () => changeZoom(1.4));
+document.querySelector('#minus').addEventListener('click', () => changeZoom(1 / 1.4));
+
+canvas.addEventListener('pointerdown', event => {
+  if (!event.isPrimary || event.button !== 0) return;
+  drag = {id: event.pointerId, x: event.clientX - panX, y: event.clientY - panY, moved: false};
+  canvas.setPointerCapture(event.pointerId);
+});
+canvas.addEventListener('pointermove', event => {
+  if (drag?.id !== event.pointerId) return;
+  if (!drag.moved && Math.hypot(event.clientX - drag.x - panX, event.clientY - drag.y - panY) < 5) return;
+  drag.moved = true;
+  panX = event.clientX - drag.x;
+  panY = event.clientY - drag.y;
+  draw();
+});
+canvas.addEventListener('pointerup', event => {
+  if (drag?.id !== event.pointerId || drag.moved || file.files.length || pins.length >= maxPins || !view) return;
+  const rect = canvas.getBoundingClientRect();
+  const x = (event.clientX - rect.left - view.left) / view.scale;
+  const y = (event.clientY - rect.top - view.top) / view.scale;
+  if (y < 0 || y > 1) return;
+  pins.push({lat: latitudeAt(y), lon: longitudeAt(x + view.originX)});
+  syncPins();
+});
+canvas.addEventListener('lostpointercapture', event => {
+  if (drag?.id === event.pointerId) drag = undefined;
+});
+
+seek.addEventListener('input', () => {
+  stop();
+  draw();
+});
+play.addEventListener('click', () => {
+  if (animation !== undefined) {
+    stop();
+    return;
+  }
+  if (seek.valueAsNumber === 1000) seek.value = 0;
+  const from = seek.valueAsNumber;
+  const started = performance.now();
+  play.textContent = 'Jeda';
+  function advance(now) {
+    seek.value = Math.min(1000, from + (now - started) / 18);
+    draw();
+    if (seek.valueAsNumber === 1000) stop();
+    else animation = requestAnimationFrame(advance);
+  }
+  animation = requestAnimationFrame(advance);
+});
 
 function meters(a, b) {
   const h = Math.sin((b.lat - a.lat) * radians / 2) ** 2 +
@@ -88,68 +693,190 @@ function draw() {
   canvas.height = height * ratio;
   const context = canvas.getContext('2d');
   context.scale(ratio, ratio);
-  context.strokeStyle = '#24372d';
+  context.strokeStyle = '#c9dbf7';
   for (let x = 20; x < width; x += 24) {
     for (let y = 20; y < height; y += 24) context.strokeRect(x, y, 1, 1);
   }
-  if (!route) return;
+  const imported = file.files.length ? route?.view : undefined;
+  const originX = imported?.originX ?? (center.lon + 180) / 360;
+  const scale = zoom * (imported ? Math.min(
+    Math.max(1, width - 100) / Math.max(1e-9, imported.bounds.right - imported.bounds.left),
+    Math.max(1, height - 96) / Math.max(1e-9, imported.bounds.bottom - imported.bounds.top)
+  ) : baseScale);
+  const centerX = imported ? (imported.bounds.left + imported.bounds.right) / 2 : 0;
+  const centerY = imported ? (imported.bounds.top + imported.bounds.bottom) / 2 : projectLatitude(center.lat);
+  const left = width / 2 + panX - centerX * scale;
+  const top = height / 2 + panY - centerY * scale;
+  view = {left, top, scale, originX};
+  const locate = point => [
+    left + ((((point.x + (route?.view.originX ?? originX) - originX + 1.5) % 1) - 0.5)) * scale,
+    top + point.y * scale
+  ];
+  if (showStreets && width && height) drawStreetTiles(context, width, height, scale, left, top, originX);
+  if (!route) {
+    drawPins();
+    return;
+  }
+  const {segments, points} = route.view;
+
+  function drawPins() {
+    for (const [index, point] of pins.entries()) {
+      const x = left + ((((point.lon - originX * 360 + 720) % 360) - 180) / 360) * scale;
+      const y = top + projectLatitude(point.lat) * scale;
+      context.fillStyle = '#1c4ed8';
+      context.fillRect(Math.round(x) - 11, Math.round(y) - 11, 22, 22);
+      context.strokeStyle = '#fff';
+      context.lineWidth = 2;
+      context.strokeRect(Math.round(x) - 11, Math.round(y) - 11, 22, 22);
+      context.font = 'bold 11px "Courier New", monospace';
+      context.textAlign = 'center';
+      context.textBaseline = 'middle';
+      context.fillStyle = '#fff';
+      context.fillText(index + 1, x, y);
+    }
+  }
+  const traveled = route.total * seek.valueAsNumber / 1000;
+  context.lineJoin = 'round';
+  context.lineCap = 'round';
+  context.lineWidth = 3;
+  context.strokeStyle = showStreets ? '#40587b' : '#7b9ed5';
+  context.beginPath();
+  for (const segment of segments) {
+    context.moveTo(...locate(segment[0]));
+    for (let i = 1; i < segment.length; i++) context.lineTo(...locate(segment[i]));
+  }
+  context.stroke();
+
+  let current = points[0];
+  context.strokeStyle = '#1c4ed8';
+  context.lineWidth = 4;
+  context.beginPath();
+  for (const segment of segments) {
+    if (segment[0].distance > traveled) break;
+    current = segment[0];
+    context.moveTo(...locate(current));
+    for (let i = 1; i < segment.length; i++) {
+      const next = segment[i];
+      if (next.distance > traveled) {
+        const fraction = (traveled - current.distance) / (next.distance - current.distance);
+        if (fraction > 0) {
+          current = {
+            x: current.x + (next.x - current.x) * fraction,
+            y: current.y + (next.y - current.y) * fraction
+          };
+        }
+        context.lineTo(...locate(current));
+        break;
+      }
+      current = next;
+      context.lineTo(...locate(current));
+    }
+  }
+  context.stroke();
+
+  function marker(point, radius, color) {
+    context.beginPath();
+    context.arc(...locate(point), radius, 0, Math.PI * 2);
+    context.fillStyle = color;
+    context.fill();
+    context.strokeStyle = '#111a15';
+    context.lineWidth = 2;
+    context.stroke();
+  }
+  if (pins.length) drawPins();
+  else {
+    marker(points[0], 9, '#1c4ed8');
+    marker(points.at(-1), 7, '#ff9a70');
+  }
+  if (pinnedPoint) marker(pinnedPoint, 10, '#9255cf');
+  marker(current, 4, '#fff');
+  currentPoint = current;
+  const longitude = longitudeAt(current.x + route.view.originX);
+  const latitude = Math.atan(Math.sinh(Math.PI * (1 - 2 * current.y))) / radians;
+  openLocation.href = 'https://www.google.com/maps/search/?api=1&query=' +
+    encodeURIComponent(latitude.toFixed(6) + ',' + longitude.toFixed(6));
+  position.value = kmLabel(traveled);
+  seek.setAttribute('aria-valuetext', position.value);
+}
+
+function kmLabel(distance) {
+  return (distance / 1000).toLocaleString('id-ID', {maximumFractionDigits: 2}) + ' km';
+}
+
+function prepareView(route) {
   const origin = route.points[0];
+  const originX = (origin.lon + 180) / 360;
   const projection = point => ({
-    x: (((point.lon - origin.lon + 540) % 360) - 180) * Math.cos(origin.lat * radians),
-    y: origin.lat - point.lat
+    x: (((point.lon - origin.lon + 540) % 360) - 180) / 360,
+    y: (1 - Math.asinh(Math.tan(Math.max(-85.05112878, Math.min(85.05112878, point.lat)) * radians)) / Math.PI) / 2
   });
-  const bounds = route.points.map(projection).reduce((b, p) => ({
+  const segments = route.segments.filter(segment => segment.length).map(segment =>
+    segment.map(point => ({...projection(point), distance: point.distance}))
+  );
+  const points = segments.flat();
+  const bounds = points.reduce((b, p) => ({
     left: Math.min(b.left, p.x), right: Math.max(b.right, p.x),
     top: Math.min(b.top, p.y), bottom: Math.max(b.bottom, p.y)
   }), {left: Infinity, right: -Infinity, top: Infinity, bottom: -Infinity});
-  const scale = Math.min((width - 44) / (bounds.right - bounds.left), (height - 44) / (bounds.bottom - bounds.top));
-  const position = point => {
-    const p = projection(point);
-    return [width / 2 + (p.x - (bounds.left + bounds.right) / 2) * scale,
-      height / 2 + (p.y - (bounds.top + bounds.bottom) / 2) * scale];
-  };
-  context.lineWidth = 3;
-  context.lineJoin = 'round';
-  context.lineCap = 'round';
-  context.strokeStyle = '#baf875';
-  context.beginPath();
-  route.segments.forEach(segment => segment.forEach((point, index) => {
-    const [x, y] = position(point);
-    if (index === 0) context.moveTo(x, y);
-    else context.lineTo(x, y);
-  }));
-  context.stroke();
+  return {bounds, segments, points, originX};
 }
 
 file.addEventListener('change', async () => {
   const version = ++readVersion;
+  importStatus.textContent = '';
+  stop();
+  showControls(false);
+  seek.value = 0;
+  pinnedPoint = undefined;
+  pin.setAttribute('aria-pressed', false);
+  pin.textContent = 'Tandai posisi';
+  mapStatus.hidden = true;
+  attribution.hidden = !showStreets;
   route = undefined;
   button.disabled = true;
+  updateEstimate();
   status.textContent = '';
   stats.textContent = 'Pilih file GPX untuk melihat jalur.';
   draw();
   const selected = file.files[0];
-  if (!selected) return;
+  if (!selected) { syncPins(); return; }
+  pins.length = 0;
+  count.textContent = 'Rute dari GPX';
+  updatePinDistances();
+  undoPin.disabled = clearPins.disabled = true;
   try {
     const loaded = readRoute(await selected.text());
     if (version !== readVersion) return;
+    loaded.view = prepareView(loaded);
     route = loaded;
-    const km = (route.total / 1000).toLocaleString('id-ID', {maximumFractionDigits: 2});
-    stats.textContent = km + ' km · ' + route.points.length.toLocaleString('id-ID') + ' titik GPS';
+    stats.textContent = kmLabel(route.total) + ' ? ' + route.points.length.toLocaleString('id-ID') + ' titik GPS';
     button.disabled = false;
-    draw();
+    updateEstimate();
+    showControls(true);
+    attribution.hidden = !showStreets;
+    fit();
+    importStatus.textContent = 'GPX berhasil diimpor. Buka Peta rute untuk melihat jalurnya.';
   } catch (error) {
-    if (version === readVersion) status.textContent = error.message;
+    if (version === readVersion) importStatus.textContent = error.message;
   }
 });
 
 form.addEventListener('submit', event => {
   event.preventDefault();
+  uploadNotice.hidden = true;
   if (!route) return;
-  const base = new Date(start.value).getTime();
-  const [hours, minutes, seconds] = duration.value.split(':').map(Number);
-  const length = (hours * 3600 + minutes * 60 + seconds) * 1000;
-  if (!Number.isFinite(base) || length < route.points.length - 1) {
+  const base = new Date(activityDate.value + 'T' + activityTime.value).getTime();
+  const [hours, minutes, seconds] = manual.checked ? duration.value.split(':').map(Number) : [0, 0, 0];
+  const length = manual.checked
+    ? (hours * 3600 + minutes * 60 + seconds) * 1000
+    : Math.round(route.total * pace.valueAsNumber);
+  const name = document.querySelector('#activity-name').value.trim();
+  const participant = document.querySelector('#participant').value.trim();
+  if (!name || !participant) {
+    status.textContent = 'Isi nama aktivitas dan nama peserta.';
+    return;
+  }
+  if (!Number.isFinite(base) || !Number.isFinite(length) || length < route.points.length - 1) {
     status.textContent = 'Masukkan waktu mulai dan durasi yang cukup untuk semua titik.';
     return;
   }
@@ -168,17 +895,150 @@ form.addEventListener('submit', event => {
       node.insertBefore(time, next || null);
     }
   });
+  const details = [
+    ['Peserta', participant],
+    ['Jam', document.querySelector('#watch').value.trim()],
+    ['Sepatu', document.querySelector('#shoes').value.trim()]
+  ].filter(([, value]) => value).map(([label, value]) => label + ': ' + value);
+  const description = document.querySelector('#description').value.trim();
+  const tracks = route.xml.getElementsByTagNameNS(route.namespace, 'trk');
+  const fields = ['name', 'cmt', 'desc', 'src', 'link', 'number', 'type', 'extensions', 'trkseg'];
+  for (const track of tracks) {
+    for (const [field, value] of [
+      ['name', name],
+      ['desc', [...details, description].filter(Boolean).join('\n')],
+      ['type', document.querySelector('#activity-type').value]
+    ]) {
+      const old = [...track.children].find(node => node.localName === field);
+      const element = route.xml.createElementNS(route.namespace, field);
+      element.textContent = value;
+      if (old) old.replaceWith(element);
+      else {
+        const next = [...track.children].find(node => fields.indexOf(node.localName) > fields.indexOf(field));
+        track.insertBefore(element, next ?? null);
+      }
+    }
+  }
   const output = new XMLSerializer().serializeToString(route.xml);
   const url = URL.createObjectURL(new Blob([output], {type: 'application/gpx+xml'}));
   const link = document.createElement('a');
   link.href = url;
-  link.download = file.files[0].name.replace(/\.gpx$/i, '') + '_dengan_waktu.gpx';
+  const filename = name.replace(/[<>:"/\\|?*]/g, '_').replace(/[. ]+$/, '');
+  link.download = (filename || 'Aktivitas') + '.gpx';
   link.click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
-  status.textContent = 'GPX dengan estimasi waktu siap diunduh.';
+  uploadNotice.hidden = false;
+  status.textContent = 'File ' + link.download + ' siap diunggah ke Strava.';
 });
 
+updatePinCount();
+showControls(false);
+streets.setAttribute('aria-pressed', showStreets);
+streets.textContent = showStreets ? 'Sembunyikan peta jalan' : 'Muat peta jalan';
+attribution.hidden = !showStreets;
 new ResizeObserver(draw).observe(canvas);
+window.addEventListener('hashchange', showPage);
+showPage();
+
+function animatePixelTrack() {
+  const art = document.querySelector('#pixel-track');
+  const ctx = art.getContext('2d');
+  if (!ctx) return;
+
+  function block(color, x, y, width, height) {
+    ctx.fillStyle = color;
+    ctx.fillRect(x, y, width, height);
+  }
+
+  function cloud(x, y) {
+    block('#a6c8f6', x, y + 5, 23, 6);
+    block('#fff', x, y + 3, 22, 6);
+    block('#fff', x + 5, y, 12, 4);
+  }
+
+  const navy = '#172b57';
+  const blue = '#2857dc';
+  const skin = '#f4b77e';
+  const framesPerLap = 72;
+  let frame = 18;
+  function drawScene() {
+    const {width, height} = art;
+    const ground = height - 24;
+    block('#eaf4ff', 0, 0, width, height);
+    block('#fff2ad', width - 34, 15, 15, 15);
+    block('#fff2ad', width - 31, 12, 9, 21);
+    for (let left = 8, i = 0; left < width; left += 58, i++) {
+      cloud(left, 14 + (i % 3) * 8);
+    }
+    block('#c7dff8', 0, ground - 12, width, 12);
+    for (let left = 0, i = 0; left < width; left += 19, i++) {
+      const roof = ground - 17 - (i % 4) * 5;
+      block('#bfdaf6', left + 2, roof, 13, ground - roof);
+      block('#bfdaf6', left + 5, roof - 3, 7, 3);
+      for (let y = roof + 4; y < ground - 3; y += 5) {
+        block('#e5f2ff', left + 5, y, 2, 2);
+        block('#e5f2ff', left + 10, y, 2, 2);
+      }
+    }
+    block('#96b7ee', 0, ground, width, 24);
+    block('#fff', 0, ground + 1, width, 1);
+    block('#fff', 0, height - 3, width, 1);
+    for (let left = 3; left < width; left += 18) block('#eff7ff', left, ground + 14, 10, 1);
+
+    const x = Math.round(-24 + (width + 40) * frame / framesPerLap);
+    ctx.save();
+    ctx.translate(0, ground - 24);
+    drawRunner(x, frame % 2 === 1);
+    ctx.restore();
+  }
+
+  function drawRunner(x, stride) {
+    block('#648acb', x - 3, 39, 19, 1);
+    block('#fff', x - 12, 24, 7, 1);
+    block('#fff', x - 15, 29, 6, 1);
+
+    // Alternate the feet and elbows while keeping the head and torso aligned.
+    block(navy, x + 5, 29, 7, 3);
+    block(navy, x + (stride ? 2 : 1), 32, 6, 3);
+    block(navy, x + (stride ? 12 : 10), 31, 5, 3);
+    block(skin, x + (stride ? 1 : 3), 34, 3, 3);
+    block(skin, x + (stride ? 15 : 11), stride ? 32 : 34, 3, 3);
+    block('#fff', x + (stride ? 0 : 3), 37, 5, 2);
+    block('#fff', x + (stride ? 16 : 11), stride ? 34 : 37, 5, 2);
+    block(blue, x + 4, 22, 9, 8);
+    block('#8cbaff', x + 5, 22, 7, 2);
+    block(skin, x + (stride ? 1 : 11), 25, 5, 2);
+    block(skin, x + (stride ? 0 : 14), stride ? 26 : 23, 3, 3);
+    block(skin, x + 8, 15, 7, 7);
+    block(navy, x + 7, 13, 8, 3);
+    block(blue, x + 7, 15, 10, 2);
+    block(navy, x + 13, 17, 1, 1);
+  }
+
+  function resizeScene() {
+    art.width = Math.max(48, Math.round(art.clientWidth / 4));
+    art.height = Math.max(56, Math.round(art.clientHeight / 4));
+    drawScene();
+  }
+
+  resizeScene();
+  new ResizeObserver(resizeScene).observe(art);
+  const motion = window.matchMedia('(prefers-reduced-motion: reduce)');
+  if (motion.matches) return;
+  const began = performance.now();
+  function step(now) {
+    if (motion.matches) return;
+    const nextFrame = (18 + Math.floor((now - began) / 110)) % framesPerLap;
+    if (frame !== nextFrame) {
+      frame = nextFrame;
+      drawScene();
+    }
+    requestAnimationFrame(step);
+  }
+  requestAnimationFrame(step);
+}
+
+animatePixelTrack();
 </script>
 </body>
 </html>
